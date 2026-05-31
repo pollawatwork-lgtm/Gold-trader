@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Gold Trader — XAU/USD</title>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #0a0e1a;
+    font-family: 'Press Start 2P', monospace;
+    font-size: 8px;
+    color: #c8d8f0;
+    min-height: 100vh;
+    padding: 12px;
+    background-image:
+      repeating-linear-gradient(0deg, transparent, transparent 31px, #111827 31px, #111827 32px),
+      repeating-linear-gradient(90deg, transparent, transparent 31px, #111827 31px, #111827 32px);
+  }
+  .panel {
+    background: #0d1220;
+    border: 2px solid #1a2a4a;
+    box-shadow: 0 0 12px #1a2a4a44;
+    padding: 10px;
+  }
+  .panel-gold { border-color: #ffd70088; box-shadow: 0 0 12px #ffd70033; }
+  .panel-green { border-color: #00ff8888; box-shadow: 0 0 12px #00ff8833; }
+  .panel-red { border-color: #ff446688; box-shadow: 0 0 12px #ff446633; }
+  .panel-purple { border-color: #aa44ff88; box-shadow: 0 0 12px #aa44ff33; }
+  .tag {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 7px;
+    padding: 2px 6px;
+    border: 1px solid;
+    display: inline-block;
+  }
+  button {
+    font-family: 'Press Start 2P', monospace;
+    cursor: pointer;
+    border: 2px solid;
+    padding: 6px 10px;
+    font-size: 7px;
+    background: transparent;
+  }
+  button:disabled { opacity: 0.4; cursor: default; }
+  .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 200px; gap: 8px; }
+  .col { display: flex; flex-direction: column; gap: 8px; }
+  .flex { display: flex; }
+  .header { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+  #log-box { height: 180px; overflow-y: auto; }
+  #log-box::-webkit-scrollbar { width: 4px; background: #0a0e1a; }
+  #log-box::-webkit-scrollbar-thumb { background: #1a2a4a; }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
+  .blink { animation: blink 1s infinite; }
+  .trade-row { display: flex; gap: 6px; align-items: center; border-bottom: 1px solid #1a2a4a; padding-bottom: 4px; margin-bottom: 4px; }
+  .indicator-row { display: flex; justify-content: space-between; margin-bottom: 6px; }
+  footer { text-align: center; color: #4a6080; margin-top: 10px; }
+</style>
+</head>
+<body>
+
+<!-- Header -->
+<div class="header">
+  <canvas id="robot" width="40" height="40" style="image-rendering:pixelated"></canvas>
+  <div>
+    <div style="font-size:11px;color:#ffd700;margin-bottom:4px">⚡ AI GOLD TRADER</div>
+    <div style="color:#4a6080">XAU/USD AUTO SYSTEM v2.0</div>
+  </div>
+  <div style="margin-left:auto;display:flex;gap:8px;align-items:center">
+    <span id="auto-tag" class="tag" style="color:#4a6080;border-color:#4a6080">○ AUTO OFF</span>
+    <button id="auto-btn" style="color:#00ff88;border-color:#00ff88" onclick="toggleAuto()">START</button>
+  </div>
+</div>
+
+<!-- Stats -->
+<div class="grid3">
+  <div class="panel" style="text-align:center;border-color:#00d4ff66">
+    <div style="color:#4a6080;margin-bottom:4px">BALANCE</div>
+    <div id="balance" style="font-size:10px;color:#00d4ff">$10,000.00</div>
+  </div>
+  <div class="panel" style="text-align:center;border-color:#00ff8866">
+    <div style="color:#4a6080;margin-bottom:4px">TOTAL P&L</div>
+    <div id="pnl" style="font-size:10px;color:#00ff88">$0.00</div>
+  </div>
+  <div class="panel" style="text-align:center;border-color:#ffd70066">
+    <div style="color:#4a6080;margin-bottom:4px">WIN RATE</div>
+    <div id="winrate" style="font-size:10px;color:#ffd700">-</div>
+  </div>
+</div>
+
+<!-- Main grid -->
+<div class="grid2">
+  <!-- Left -->
+  <div class="col">
+
+    <!-- Chart -->
+    <div class="panel panel-gold">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+        <div>
+          <div style="color:#4a6080;margin-bottom:3px">XAU/USD</div>
+          <div id="price-display" style="font-size:16px;color:#ffd700">$3320.00</div>
+        </div>
+        <div style="text-align:right">
+          <span class="tag" style="color:#ffd700;border-color:#ffd70044;background:#ffd70011">SPOT GOLD</span>
+          <div style="color:#00ff88;margin-top:4px" class="blink">● LIVE</div>
+        </div>
+      </div>
+      <canvas id="chart" width="340" height="120" style="display:block;image-rendering:pixelated"></canvas>
+    </div>
+
+    <!-- AI Panel -->
+    <div class="panel" id="ai-panel" style="border-color:#aa44ff88;box-shadow:0 0 12px #aa44ff33">
+      <div style="display:flex;justify-content:space-between;margin-bottom:8px">
+        <div style="color:#aa44ff">🤖 AI ANALYSIS</div>
+        <button id="analyze-btn" style="color:#aa44ff;border-color:#aa44ff;background:#aa44ff22" onclick="runAnalysis()">ANALYZE NOW</button>
+      </div>
+      <div id="ai-result" style="color:#4a6080;text-align:center;padding:12px">
+        กด ANALYZE NOW หรือเปิด AUTO MODE
+      </div>
+    </div>
+
+    <!-- Trade History -->
+    <div class="panel">
+      <div style="color:#00d4ff;margin-bottom:8px">📋 TRADE HISTORY</div>
+      <div id="trade-history" style="color:#4a6080;text-align:center;padding:8px">ยังไม่มีการเทรด</div>
+    </div>
+
+  </div>
+
+  <!-- Right -->
+  <div class="col">
+
+    <!-- Manual Trade -->
+    <div class="panel">
+      <div style="color:#00d4ff;margin-bottom:8px">⚡ MANUAL TRADE</div>
+      <button onclick="manualTrade('BUY')" style="width:100%;color:#00ff88;border-color:#00ff88;background:#00ff8822;margin-bottom:6px;display:block">▲ BUY GOLD</button>
+      <button onclick="manualTrade('SELL')" style="width:100%;color:#ff4466;border-color:#ff4466;background:#ff446622;display:block">▼ SELL GOLD</button>
+      <div style="color:#4a6080;margin-top:6px;line-height:1.8">* วิเคราะห์ก่อน<br>เพื่อกำหนด SL/TP</div>
+    </div>
+
+    <!-- Indicators -->
+    <div class="panel">
+      <div style="color:#00d4ff;margin-bottom:8px">📊 INDICATORS</div>
+      <div id="indicators">
+        <div class="indicator-row"><span style="color:#4a6080">MA(5)</span><span style="color:#00d4ff" id="ind-ma">-</span></div>
+        <div class="indicator-row"><span style="color:#4a6080">RSI</span><span id="ind-rsi">-</span></div>
+        <div class="indicator-row"><span style="color:#4a6080">HIGH</span><span style="color:#00ff88" id="ind-high">-</span></div>
+        <div class="indicator-row"><span style="color:#4a6080">LOW</span><span style="color:#ff4466" id="ind-low">-</span></div>
+        <div class="indicator-row"><span style="color:#4a6080">SPREAD</span><span style="color:#4a6080">0.30</span></div>
+      </div>
+    </div>
+
+    <!-- Log -->
+    <div class="panel" style="flex:1">
+      <div style="color:#00d4ff;margin-bottom:8px">📟 SYSTEM LOG</div>
+      <div id="log-box">
+        <div style="color:#4a6080">รอคำสั่ง...</div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<footer>⚠ DEMO MODE — ไม่ใช่การเทรดจริง | AI GOLD TRADER v2.0 © 2026</footer>
+
+<script>
+// State
+let candles = [];
+let price = 0;
+let balance = 10000;
+let totalPnl = 0;
+let trades = [];
+let autoMode = false;
+let loading = false;
+let tick = 0;
+let lastAnalysis = null;
+let robotMood = 'neutral';
+
+// Candle generation
+function genCandle(prev) {
+  const base = prev ? prev.c : 3320 + Math.random() * 10;
+  const change = (Math.random() - 0.48) * 4;
+  const o = base;
+  const c = +(base + change).toFixed(2);
+  const h = +(Math.max(o, c) + Math.random() * 2).toFixed(2);
+  const l = +(Math.min(o, c) - Math.random() * 2).toFixed(2);
+  return { o, h, l, c };
+}
+
+function initCandles(n = 40) {
+  candles = [];
+  for (let i = 0; i < n; i++) candles.push(genCandle(candles[candles.length - 1]));
+}
+
+// Draw robot
+function drawRobot(mood) {
+  const canvas = document.getElementById('robot');
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  ctx.clearRect(0, 0, 40, 40);
+  const scale = 2.5;
+  const col = mood === 'buy' ? '#00ff88' : mood === 'sell' ? '#ff4466' : '#00d4ff';
+  ctx.fillStyle = '#1a3a5a';
+  ctx.fillRect(3*scale, 1*scale, 10*scale, 8*scale);
+  ctx.fillStyle = '#0d2040';
+  ctx.fillRect(4*scale, 2*scale, 8*scale, 6*scale);
+  ctx.fillStyle = col;
+  ctx.fillRect(5*scale, 4*scale, 2*scale, 2*scale);
+  ctx.fillRect(9*scale, 4*scale, 2*scale, 2*scale);
+  ctx.fillRect(7*scale, 0, 2*scale, 1*scale);
+  ctx.fillStyle = '#1a3a5a';
+  ctx.fillRect(4*scale, 9*scale, 8*scale, 5*scale);
+  ctx.fillStyle = '#0d2040';
+  ctx.fillRect(5*scale, 10*scale, 6*scale, 3*scale);
+  ctx.fillStyle = col;
+  ctx.fillRect(7*scale, 11*scale, 2*scale, 1*scale);
+  ctx.fillStyle = '#1a3a5a';
+  ctx.fillRect(4*scale, 14*scale, 3*scale, 2*scale);
+  ctx.fillRect(9*scale, 14*scale, 3*scale, 2*scale);
+}
+
+// Draw chart
+function drawChart() {
+  const canvas = document.getElementById('chart');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  ctx.imageSmoothingEnabled = false;
+  ctx.clearRect(0, 0, W, H);
+
+  if (!candles.length) return;
+  const prices = candles.flatMap(c => [c.h, c.l]);
+  const min = Math.min(...prices);
+  const max = Math.max(...prices);
+  const range = max - min || 1;
+  const py = v => H - ((v - min) / range) * (H - 10) - 5;
+  const cw = W / candles.length;
+
+  // Grid
+  ctx.strokeStyle = '#111827';
+  ctx.lineWidth = 1;
+  [0.25, 0.5, 0.75].forEach(t => {
+    ctx.beginPath(); ctx.moveTo(0, H * t); ctx.lineTo(W, H * t); ctx.stroke();
+  });
+
+  // Candles
+  candles.forEach((c, i) => {
+    const x = i * cw + cw * 0.1;
+    const bw = Math.max(1, cw * 0.8);
+    const isUp = c.c >= c.o;
+    ctx.strokeStyle = ctx.fillStyle = isUp ? '#00ff88' : '#ff4466';
+    ctx.beginPath(); ctx.moveTo(x + bw/2, py(c.h)); ctx.lineTo(x + bw/2, py(c.l)); ctx.stroke();
+    const bodyTop = py(Math.max(c.o, c.c));
+    const bodyH = Math.max(1, Math.abs(py(c.o) - py(c.c)));
+    ctx.fillRect(x, bodyTop, bw, bodyH);
+  });
+
+  // Last price line
+  ctx.strokeStyle = '#ffd700';
+  ctx.setLineDash([3, 2]);
+  ctx.globalAlpha = 0.7;
+  ctx.beginPath();
+  ctx.moveTo(0, py(candles[candles.length-1].c));
+  ctx.lineTo(W, py(candles[candles.length-1].c));
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.globalAlpha = 1;
+}
+
+// Update indicators
+function updateIndicators() {
+  if (candles.length < 5) return;
+  const last5 = candles.slice(-5).map(c => c.c);
+  const ma5 = (last5.reduce((a,b) => a+b, 0) / 5).toFixed(2);
+  const last = candles[candles.length - 1];
+  const prev = candles[candles.length - 6];
+  const change = prev ? (last.c - prev.c) : 0;
+  const rsi = Math.min(100, Math.max(0, 50 + change * 3)).toFixed(0);
+  document.getElementById('ind-ma').textContent = ma5;
+  const rsiEl = document.getElementById('ind-rsi');
+  rsiEl.textContent = rsi;
+  rsiEl.style.color = rsi > 70 ? '#ff4466' : rsi < 30 ? '#00ff88' : '#ffdd00';
+  document.getElementById('ind-high').textContent = last.h;
+  document.getElementById('ind-low').textContent = last.l;
+}
+
+// Add log
+function addLog(msg) {
+  const box = document.getElementById('log-box');
+  const now = new Date().toLocaleTimeString('th-TH');
+  const color = msg.includes('BUY') ? '#00ff88' : msg.includes('SELL') ? '#ff4466' : msg.includes('⚠') ? '#ffdd00' : '#4a6080';
+  const div = document.createElement('div');
+  div.style.cssText = `color:${color};margin-bottom:4px;line-height:1.6;font-size:7px`;
+  div.textContent = `[${now}] ${msg}`;
+  box.insertBefore(div, box.firstChild);
+  while (box.children.length > 20) box.removeChild(box.lastChild);
+}
+
+// Execute trade
+function executeTrade(result, action) {
+  const act = action || result.action;
+  const pnl = +(( Math.random() - 0.45) * 50).toFixed(2);
+  trades.unshift({ time: new Date().toLocaleTimeString('th-TH'), action: act, price, pnl, sl: result.sl, tp: result.tp });
+  if (trades.length > 8) trades.pop();
+  totalPnl = +( totalPnl + pnl).toFixed(2);
+  balance = +(balance + pnl).toFixed(2);
+  document.getElementById('balance').textContent = '$' + balance.toFixed(2);
+  document.getElementById('pnl').textContent = (totalPnl >= 0 ? '+' : '') + '$' + totalPnl.toFixed(2);
+  document.getElementById('pnl').style.color = totalPnl >= 0 ? '#00ff88' : '#ff4466';
+  const wins = trades.filter(t => t.pnl > 0).length;
+  document.getElementById('winrate').textContent = Math.round(wins / trades.length * 100) + '%';
+  renderTrades();
+  addLog(`✓ เปิด ${act} @ ${price} | PnL: ${pnl >= 0 ? '+' : ''}${pnl}`);
+}
+
+function renderTrades() {
+  const box = document.getElementById('trade-history');
+  if (!trades.length) { box.innerHTML = '<div style="color:#4a6080;text-align:center;padding:8px">ยังไม่มีการเทรด</div>'; return; }
+  box.innerHTML = trades.map(t => `
+    <div class="trade-row">
+      <span style="color:${t.action==='BUY'?'#00ff88':'#ff4466'};min-width:36px">${t.action==='BUY'?'▲':'▼'} ${t.action}</span>
+      <span style="color:#4a6080">${t.time}</span>
+      <span style="color:#ffd700">@${t.price}</span>
+      <span style="margin-left:auto;color:${t.pnl>=0?'#00ff88':'#ff4466'}">${t.pnl>=0?'+':''}${t.pnl}</span>
+    </div>`).join('');
+}
+
+// Manual trade
+function manualTrade(action) {
+  if (!lastAnalysis) { addLog('⚠ กรุณาวิเคราะห์ก่อน'); return; }
+  executeTrade(lastAnalysis, action);
+}
+
+// Toggle auto
+function toggleAuto() {
+  autoMode = !autoMode;
+  const tag = document.getElementById('auto-tag');
+  const btn = document.getElementById('auto-btn');
+  if (autoMode) {
+    tag.textContent = '● AUTO ON'; tag.style.color = '#00ff88'; tag.style.borderColor = '#00ff88';
+    btn.textContent = 'STOP'; btn.style.color = '#ff4466'; btn.style.borderColor = '#ff4466';
+    addLog('⚡ เปิด Auto Mode แล้ว');
+  } else {
+    tag.textContent = '○ AUTO OFF'; tag.style.color = '#4a6080'; tag.style.borderColor = '#4a6080';
+    btn.textContent = 'START'; btn.style.color = '#00ff88'; btn.style.borderColor = '#00ff88';
+    addLog('หยุด Auto Mode');
+  }
+}
+
+// AI Analysis
+async function runAnalysis() {
+  if (loading) return;
+  loading = true;
+  const btn = document.getElementById('analyze-btn');
+  btn.textContent = 'ANALYZING...'; btn.disabled = true;
+  document.getElementById('ai-result').innerHTML = '<div style="color:#aa44ff" class="blink">🤖 AI กำลังวิเคราะห์...</div>';
+
+  const last10 = candles.slice(-10);
+  const changes = last10.map((c, i) => i === 0 ? 0 : +(c.c - last10[i-1].c).toFixed(2));
+  const trend = changes.slice(1).reduce((a, b) => a + b, 0);
+  const highs = last10.map(c => c.h);
+  const lows = last10.map(c => c.l);
+  const summary = `XAU/USD ราคาปัจจุบัน: $${price}\n10 แท่งล่าสุด: ${last10.map(c=>c.c).join(', ')}\nการเปลี่ยนแปลง: ${changes.slice(1).join(', ')}\nแนวโน้ม: ${trend > 0 ? 'ขึ้น' : 'ลง'} (${trend.toFixed(2)})\nHigh: ${Math.max(...highs)}, Low: ${Math.min(...lows)}`;
+
+  try {
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-20250514',
+        max_tokens: 1000,
+        system: `คุณคือ AI เทรดเดอร์ผู้เชี่ยวชาญ XAU/USD ตอบเป็น JSON เท่านั้น ไม่มี markdown รูปแบบ: {"action":"BUY"|"SELL"|"HOLD","confidence":0-100,"reason":"อธิบายภาษาไทย 1 ประโยค","sl":ราคา_stop_loss,"tp":ราคา_take_profit,"risk":"LOW"|"MEDIUM"|"HIGH"}`,
+        messages: [{ role: 'user', content: `วิเคราะห์และตัดสินใจเทรด:\n${summary}` }]
+      })
+    });
+    const data = await res.json();
+    const text = data.content.map(i => i.text || '').join('');
+    const result = JSON.parse(text.replace(/```json|```/g, '').trim());
+    lastAnalysis = result;
+
+    const col = result.action === 'BUY' ? '#00ff88' : result.action === 'SELL' ? '#ff4466' : '#ffdd00';
+    robotMood = result.action === 'BUY' ? 'buy' : result.action === 'SELL' ? 'sell' : 'neutral';
+    drawRobot(robotMood);
+
+    const panel = document.getElementById('ai-panel');
+    panel.style.borderColor = col + '88';
+    panel.style.boxShadow = `0 0 12px ${col}33`;
+
+    document.getElementById('ai-result').innerHTML = `
+      <div style="display:flex;gap:8px;align-items:center;margin-bottom:6px">
+        <div style="font-size:13px;color:${col};border:2px solid ${col};padding:4px 10px">
+          ${result.action === 'BUY' ? '▲ BUY' : result.action === 'SELL' ? '▼ SELL' : '─ HOLD'}
+        </div>
+        <div>
+          <div style="color:#4a6080;margin-bottom:2px">CONFIDENCE</div>
+          <div style="color:#00d4ff;font-size:10px">${result.confidence}%</div>
+        </div>
+        <div style="margin-left:auto">
+          <span class="tag" style="color:${result.risk==='LOW'?'#00ff88':result.risk==='HIGH'?'#ff4466':'#ffdd00'};border-color:${result.risk==='LOW'?'#00ff88':result.risk==='HIGH'?'#ff4466':'#ffdd00'}44;background:${result.risk==='LOW'?'#00ff88':result.risk==='HIGH'?'#ff4466':'#ffdd00'}11">RISK: ${result.risk}</span>
+        </div>
+      </div>
+      <div style="color:#c8d8f0;line-height:1.8;margin-bottom:6px">${result.reason}</div>
+      <div style="display:flex;gap:12px">
+        <div><span style="color:#4a6080">SL: </span><span style="color:#ff4466">$${result.sl}</span></div>
+        <div><span style="color:#4a6080">TP: </span><span style="color:#00ff88">$${result.tp}</span></div>
+      </div>
+      ${autoMode && result.action !== 'HOLD' ? '<div style="margin-top:6px;color:#00ff88" class="blink">⚡ AUTO EXECUTING...</div>' : ''}
+    `;
+
+    addLog(`AI: ${result.action} | ${result.confidence}% | ${result.reason}`);
+    if (autoMode && result.action !== 'HOLD') executeTrade(result);
+
+  } catch (e) {
+    document.getElementById('ai-result').innerHTML = '<div style="color:#ff4466">⚠ วิเคราะห์ไม่ได้: ' + e.message + '</div>';
+    addLog('⚠ AI Error: ' + e.message);
+  }
+  loading = false;
+  btn.textContent = 'ANALYZE NOW'; btn.disabled = false;
+}
+
+// Market tick
+function tick_market() {
+  if (Math.random() > 0.3) {
+    candles.push(genCandle(candles[candles.length - 1]));
+    if (candles.length > 60) candles.shift();
+  } else {
+    const last = { ...candles[candles.length - 1] };
+    const chg = (Math.random() - 0.48) * 1.5;
+    last.c = +(last.c + chg).toFixed(2);
+    last.h = Math.max(last.h, last.c);
+    last.l = Math.min(last.l, last.c);
+    candles[candles.length - 1] = last;
+  }
+  price = candles[candles.length - 1].c;
+  document.getElementById('price-display').textContent = '$' + price.toFixed(2);
+  drawChart();
+  updateIndicators();
+  tick++;
+  if (autoMode && tick % 15 === 0) runAnalysis();
+}
+
+// Init
+initCandles(40);
+price = candles[candles.length - 1].c;
+document.getElementById('price-display').textContent = '$' + price.toFixed(2);
+drawRobot('neutral');
+drawChart();
+updateIndicators();
+setInterval(tick_market, 1200);
+</script>
+</body>
+</html>
